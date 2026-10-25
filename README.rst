@@ -65,8 +65,9 @@ Shell on an open Linux node:
 ----------------------------
 
 ``iotlab-ws-shell`` opens a root shell on the open Linux of a node of the
-experiment (A8 nodes: ``node-a8-<id>``), in the local terminal, without an
-SSH key. Every key goes to the shell, Ctrl-C included; exit the shell to
+experiment, in the local terminal, without an SSH key: ``a8-1`` runs its
+Linux on ``node-a8-1``, ``rpi3-1`` on ``node-rpi3-1``, a PoE Linux node
+(``jetson-nano-1``, ``node-custom-7``) is its own Linux. Every key goes to the shell, Ctrl-C included; exit the shell to
 quit. The exit status of the shell is the exit status of the command:
 
 .. code-block::
@@ -98,7 +99,7 @@ Tests:
 
 ``tox -e e2e`` runs the clients against the iot-lab-websocket service
 (installed from GitHub, or ``IOTLABWEBSOCKET=../iot-lab-websocket``), with
-a local SSH server and sniffer.
+a local SSH server and sniffer; -r after a change of the service.
 
 .. |PyPI| image:: https://badge.fury.io/py/iotlabwscli.svg
    :target: https://badge.fury.io/py/iotlabwscli

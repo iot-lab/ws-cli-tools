@@ -147,9 +147,10 @@ def parse_and_run(opts: argparse.Namespace) -> Optional[int]:
 def shell_parser() -> argparse.ArgumentParser:
     """Parser of iotlab-ws-shell."""
     parser = argparse.ArgumentParser(
-        description="Shell on the open Linux of a node (A8 nodes: "
-        "node-a8-<id>), in the terminal. Every key goes to the shell; "
-        "exit the shell to quit.",
+        description="Shell on the open Linux of a node of the experiment "
+        "(a8-1 on node-a8-1, rpi3-1 on node-rpi3-1, the PoE Linux nodes "
+        "such as jetson-nano-1), in the terminal. Every key goes to the "
+        "shell; exit the shell to quit.",
     )
     common.add_auth_arguments(parser, False)
     parser.add_argument(
@@ -157,7 +158,9 @@ def shell_parser() -> argparse.ArgumentParser:
     )
     common.add_expid_arg(parser)
     parser.add_argument(
-        "node", help="node of the experiment, as a8-1.grenoble[.iot-lab.info]"
+        "node",
+        help="node of the experiment, as a8-1.grenoble[.iot-lab.info] or "
+        "jetson-nano-1.saclay",
     )
     return parser
 

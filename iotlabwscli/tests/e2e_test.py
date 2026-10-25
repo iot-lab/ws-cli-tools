@@ -122,7 +122,7 @@ class TestEndToEnd(unittest.IsolatedAsyncioTestCase):
         ssh_port = ssh.sockets[0].getsockname()[1]
         with open(f"{tmp}/known_hosts", "w", encoding="utf-8") as known:
             known.write(
-                f"[127.0.0.1]:{ssh_port} "
+                f"[localhost]:{ssh_port} "
                 f"{host_key.export_public_key().decode()}"
             )
 
@@ -136,7 +136,7 @@ class TestEndToEnd(unittest.IsolatedAsyncioTestCase):
             patch(
                 "iotlabwebsocket.handlers.http_handler._nodes",
                 return_value=json.dumps(
-                    {"nodes": ["a8-1.local", "localhost.local"]}
+                    {"nodes": ["localhost.local", "m3-1.local"]}
                 ),
             ),
         ):
@@ -153,7 +153,6 @@ class TestEndToEnd(unittest.IsolatedAsyncioTestCase):
                 f"{tmp}/id_ed25519",
                 f"{tmp}/known_hosts",
                 port=ssh_port,
-                hosts={"a8": "127.0.0.1"},
             ),
         )
         api.port = str(port)
@@ -171,8 +170,8 @@ class TestEndToEnd(unittest.IsolatedAsyncioTestCase):
             os.write(stdin_w, b"uname -a\n")
             os.close(stdin_w)
             client = ShellClient(
-                Connection(SESSION, "local", "a8-1"),
-                url=f"{self.url}/a8-1/shell",
+                Connection(SESSION, "local", "localhost"),
+                url=f"{self.url}/localhost/shell",
                 stdin_fd=stdin_r,
                 stdout_fd=stdout_w,
             )
@@ -199,6 +198,14 @@ class TestEndToEnd(unittest.IsolatedAsyncioTestCase):
                 Session("localhost", 123, "user", "wrong"), "local", "a8-1"
             ),
             url=f"{self.url}/a8-1/shell",
+        )
+        with patch("sys.stderr"):
+            assert await asyncio.wait_for(client.run(), 10) == 1
+
+    async def test_shell_no_open_linux(self):
+        """A node of the experiment without open Linux has no shell."""
+        client = ShellClient(
+            Connection(SESSION, "local", "m3-1"), url=f"{self.url}/m3-1/shell"
         )
         with patch("sys.stderr"):
             assert await asyncio.wait_for(client.run(), 10) == 1
