@@ -91,8 +91,9 @@ writes the 802.15.4 frames.
     $ iotlab-ws-sniffer -l grenoble,m3,1-2 | wireshark -k -i -
     $ iotlab-ws-sniffer -o capture.pcap
 
-The sniffer of a node sends to its last client only: a ``sniffer_aggregator``
-started on the SSH frontend for the same nodes takes the packets from it.
+The sniffer of a node accepts one client at a time, as the serial: it
+can't be read while a ``sniffer_aggregator`` of the SSH frontend reads it,
+and the other way round.
 
 Tests:
 ------
