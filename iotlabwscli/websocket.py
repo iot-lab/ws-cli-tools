@@ -47,6 +47,28 @@ class Connection(NamedTuple):
     node: str
 
 
+def node_url(connection: Connection, route: str) -> str:
+    """URL of a route of a node on the websocket service.
+
+    >>> node_url(Connection(Session("www.iot-lab.info", 1, "u", "t"),
+    ...                     "grenoble", "a8-1"), "shell")
+    'wss://www.iot-lab.info:443/ws/grenoble/1/a8-1/shell'
+    """
+    return (
+        f"wss://{connection.session.host}:443/ws/{connection.site}/"
+        f"{connection.session.exp_id}/{connection.node}/{route}"
+    )
+
+
+def connect(connection: Connection, url: str) -> Any:
+    """Websocket connection to a node, authenticated by the token of the
+    experiment."""
+    session = connection.session
+    return websockets.connect(
+        url, subprotocols=[session.user, "token", session.token]
+    )
+
+
 class WebsocketClient:
     # pylint:disable=too-few-public-methods
     """Class that connects to a websocket server while listening to stdin."""
@@ -54,23 +76,13 @@ class WebsocketClient:
     def __init__(self, connection: Connection, con_type: str) -> None:
         self.connection = connection
         self.websocket: Any = None
-        self.url = (
-            f"wss://{connection.session.host}:443/ws/{connection.site}/"
-            f"{connection.session.exp_id}/{connection.node}/{con_type}"
-        )
+        self.url = node_url(connection, con_type)
 
     async def run(self) -> None:
         """Connect to websocket and listen for incoming messages."""
         node_site = f"{self.connection.node}.{self.connection.site}"
         try:
-            async with websockets.connect(
-                self.url,
-                subprotocols=[
-                    self.connection.session.user,
-                    "token",
-                    self.connection.session.token,
-                ],
-            ) as self.websocket:
+            async with connect(self.connection, self.url) as self.websocket:
                 print(f"Connected to {node_site}")
                 await self._listen()
         except (websockets.exceptions.WebSocketException, OSError) as exc:
@@ -217,21 +229,21 @@ class WebsocketsSerialAggregator:  # pylint:disable=too-few-public-methods
         self._loop.remove_reader(sys.stdin.fileno())
 
 
-def _group_nodes(nodes: list[str]) -> OrderedDict[str, list[str]]:
+def group_nodes(nodes: list[str]) -> OrderedDict[str, list[str]]:
     """Returns a dict with sites as keys and list of nodes as values.
 
-    >>> list(_group_nodes(['m3-1.saclay.iot-lab.info']).items())
+    >>> list(group_nodes(['m3-1.saclay.iot-lab.info']).items())
     [('saclay', ['m3-1'])]
-    >>> list(_group_nodes(['nrf52dk-7.saclay']).items())
+    >>> list(group_nodes(['nrf52dk-7.saclay']).items())
     [('saclay', ['nrf52dk-7'])]
     >>> n = ['m3-1.saclay.iot-lab.info', 'nrf52dk-7.saclay']
-    >>> list(_group_nodes(n).items())
+    >>> list(group_nodes(n).items())
     [('saclay', ['m3-1', 'nrf52dk-7'])]
-    >>> list(_group_nodes(['m3-1.saclay', 'm3-1.grenoble']).items())
+    >>> list(group_nodes(['m3-1.saclay', 'm3-1.grenoble']).items())
     [('grenoble', ['m3-1']), ('saclay', ['m3-1'])]
-    >>> list(_group_nodes(['m3-1.saclay', 'm3-1']).items())
+    >>> list(group_nodes(['m3-1.saclay', 'm3-1']).items())
     [('saclay', ['m3-1'])]
-    >>> list(_group_nodes(['invalid']).items())
+    >>> list(group_nodes(['invalid']).items())
     []
     """
     nodes_grouped: dict[str, list[str]] = {}
@@ -248,16 +260,19 @@ def _group_nodes(nodes: list[str]) -> OrderedDict[str, list[str]]:
     return OrderedDict(sorted(nodes_grouped.items(), key=lambda t: t[0]))
 
 
+def connections_list(session: Session, nodes: list[str]) -> list[Connection]:
+    """Connections to the nodes, sorted by site."""
+    return [
+        Connection(session, site, node)
+        for site, site_nodes in group_nodes(nodes).items()
+        for node in site_nodes
+    ]
+
+
 def start(session: Session, nodes: list[str]) -> int:
     """Start a websocket session on nodes."""
     try:
-        _nodes_grouped = _group_nodes(nodes)
-        connections = [
-            Connection(session, site, node)
-            for site, _nodes in _nodes_grouped.items()
-            for node in _nodes
-        ]
-
+        connections = connections_list(session, nodes)
         aggregator = WebsocketsSerialAggregator(connections)
         asyncio.run(aggregator.run())
     except KeyboardInterrupt:

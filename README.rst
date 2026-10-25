@@ -61,6 +61,45 @@ Start an experiment, wait for it to be ready and connect to the serial port:
     ^CExiting
     0
 
+Shell on an open Linux node:
+----------------------------
+
+``iotlab-ws-shell`` opens a root shell on the open Linux of a node of the
+experiment (A8 nodes: ``node-a8-<id>``), in the local terminal, without an
+SSH key. Every key goes to the shell, Ctrl-C included; exit the shell to
+quit. The exit status of the shell is the exit status of the command:
+
+.. code-block::
+
+    $ iotlab-ws-shell a8-1.grenoble
+    root@node-a8-1:~# uname -m
+    armv7l
+    root@node-a8-1:~# exit
+
+Radio sniffer in Wireshark:
+---------------------------
+
+``iotlab-ws-sniffer`` writes the radio sniffer of the nodes as a pcap
+stream, to pipe in Wireshark. The nodes need a monitoring profile with the
+radio in sniffer mode. The packets are ZEP in UDP (port 17754): Wireshark
+shows the channel, RSSI and LQI, then the 802.15.4 frame; ``--raw`` only
+writes the 802.15.4 frames.
+
+.. code-block::
+
+    $ iotlab-ws-sniffer -l grenoble,m3,1-2 | wireshark -k -i -
+    $ iotlab-ws-sniffer -o capture.pcap
+
+The sniffer of a node sends to its last client only: a ``sniffer_aggregator``
+started on the SSH frontend for the same nodes takes the packets from it.
+
+Tests:
+------
+
+``tox -e e2e`` runs the clients against the iot-lab-websocket service
+(installed from GitHub, or ``IOTLABWEBSOCKET=../iot-lab-websocket``), with
+a local SSH server and sniffer.
+
 .. |PyPI| image:: https://badge.fury.io/py/iotlabwscli.svg
    :target: https://badge.fury.io/py/iotlabwscli
    :alt: PyPI package status

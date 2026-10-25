@@ -29,6 +29,8 @@ Download = "http://github.com/iot-lab/ws-cli-tools/"
 
 [project.scripts]
 iotlab-ws = "iotlabwscli.parser:main"
+iotlab-ws-shell = "iotlabwscli.parser:main_shell"
+iotlab-ws-sniffer = "iotlabwscli.parser:main_sniffer"
 
 [tool.hatch.version]
 path = "iotlabwscli/__init__.py"

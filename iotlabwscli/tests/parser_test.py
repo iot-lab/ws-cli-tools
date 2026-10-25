@@ -22,12 +22,14 @@
 """Tests for iotlabwscli.parser module."""
 
 import json
+import os
+import tempfile
 import urllib.error
 from unittest.mock import MagicMock, Mock, patch
 
 import iotlabwscli.parser
 from iotlabwscli.parser import urlparse
-from iotlabwscli.websocket import Session
+from iotlabwscli.websocket import Connection, Session
 
 from .iotlabwscli_mock import MainMock
 
@@ -118,3 +120,153 @@ class TestParser(MainMock):
         ]
         iotlabwscli.parser.main([])
         assert start.call_count == 0
+
+
+@patch("urllib.request.urlopen")
+class TestShellSnifferParser(MainMock):
+    """iotlab-ws-shell and iotlab-ws-sniffer commands."""
+
+    _nodes = [
+        "m3-1.grenoble.iot-lab.info",
+        "a8-1.grenoble.iot-lab.info",
+        "rpi3-1.grenoble.iot-lab.info",
+    ]
+
+    @staticmethod
+    def _mock_urlopen(urlopen, token="token"):
+        ctx = MagicMock()
+        ctx.__enter__.return_value.read.return_value = json.dumps(
+            {"token": token}
+        ).encode()
+        urlopen.return_value = ctx
+
+    def _session(self):
+        return Session(urlparse(self.api.url).netloc, 123, "username", "token")
+
+    def _exit_status(self, main, args):
+        with self.assertRaises(SystemExit) as exc:
+            main(args)
+        return exc.exception.code
+
+    @patch("iotlabwscli.parser.run_shell")
+    def test_shell(self, run_shell, urlopen):
+        """The shell of the node runs, its status is the exit status."""
+        self._mock_urlopen(urlopen)
+        run_shell.return_value = 3
+        status = self._exit_status(
+            iotlabwscli.parser.main_shell, ["a8-1.grenoble.iot-lab.info"]
+        )
+        assert status == 3
+        run_shell.assert_called_with(
+            Connection(self._session(), "grenoble", "a8-1")
+        )
+
+    @patch("iotlabwscli.parser.run_shell")
+    def test_shell_errors(self, run_shell, urlopen):
+        """Invalid node, token refused, interrupted shell."""
+        # Not a node of a site
+        with self.assertRaises(SystemExit):
+            iotlabwscli.parser.main_shell(["a8-1"])
+        assert urlopen.call_count == 0
+
+        urlopen.side_effect = urllib.error.HTTPError(
+            url="", code=403, msg="Forbidden", hdrs=None, fp=None
+        )
+        status = self._exit_status(
+            iotlabwscli.parser.main_shell, ["a8-1.grenoble"]
+        )
+        assert status == 1
+        assert run_shell.call_count == 0
+
+        run_shell.side_effect = KeyboardInterrupt
+        urlopen.side_effect = None
+        self._mock_urlopen(urlopen)
+        assert (
+            self._exit_status(iotlabwscli.parser.main_shell, ["a8-1.grenoble"])
+            == 130
+        )
+
+    @patch("iotlabwscli.parser.run_shell")
+    def test_shell_api_error(self, run_shell, urlopen):
+        """An HTTP error of the API exits with status 1."""
+        urlopen.side_effect = urllib.error.HTTPError(
+            url="", code=500, msg="Error", hdrs=None, fp=None
+        )
+        with patch(
+            "iotlabwscli.parser.get_session", side_effect=urlopen.side_effect
+        ):
+            status = self._exit_status(
+                iotlabwscli.parser.main_shell, ["a8-1.grenoble"]
+            )
+        assert status == 1
+        assert run_shell.call_count == 0
+
+    @patch("iotlabwscli.parser.sniff")
+    @patch("iotlabcli.parser.common.list_nodes")
+    def test_sniffer(self, list_nodes, sniff, urlopen):
+        """Only the nodes with a sniffer, pcap on stdout."""
+        self._mock_urlopen(urlopen)
+        list_nodes.return_value = []
+        sniff.return_value = 0
+        exp_info = {"items": [{"network_address": n} for n in self._nodes]}
+        with (
+            patch.object(
+                self.api, "get_experiment_info", Mock(return_value=exp_info)
+            ),
+            patch("sys.stdout") as stdout,
+        ):
+            status = self._exit_status(iotlabwscli.parser.main_sniffer, [])
+        assert status == 0
+        connections, out, raw = sniff.call_args[0]
+        # Only the nodes with a sniffer
+        assert [c.node for c in connections] == ["m3-1", "a8-1"]
+        assert out is stdout.buffer
+        assert raw is False
+
+    @patch("iotlabwscli.parser.sniff")
+    @patch("iotlabcli.parser.common.list_nodes")
+    def test_sniffer_file(self, list_nodes, sniff, urlopen):
+        """The pcap is written to a file, in raw mode."""
+        self._mock_urlopen(urlopen)
+        list_nodes.return_value = [self._nodes[0]]
+        sniff.return_value = 0
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output = os.path.join(tmpdir, "out.pcap")
+            status = self._exit_status(
+                iotlabwscli.parser.main_sniffer,
+                ["-l", "grenoble,m3,1", "-o", output, "--raw"],
+            )
+            assert os.path.exists(output)
+        assert status == 0
+        assert sniff.call_args[0][2] is True
+
+    @patch("iotlabwscli.parser.sniff")
+    @patch("iotlabcli.parser.common.list_nodes")
+    def test_sniffer_errors(self, list_nodes, sniff, urlopen):
+        """No sniffer node, too many nodes, token refused."""
+        self._mock_urlopen(urlopen)
+        list_nodes.return_value = [self._nodes[2]]
+        assert self._exit_status(iotlabwscli.parser.main_sniffer, []) == 1
+
+        list_nodes.return_value = [
+            f"m3-{i}.grenoble.iot-lab.info" for i in range(1, 12)
+        ]
+        assert self._exit_status(iotlabwscli.parser.main_sniffer, []) == 1
+        assert sniff.call_count == 0
+
+        urlopen.side_effect = urllib.error.HTTPError(
+            url="", code=403, msg="Forbidden", hdrs=None, fp=None
+        )
+        assert self._exit_status(iotlabwscli.parser.main_sniffer, []) == 1
+
+    @patch("iotlabwscli.parser.sniff")
+    @patch("iotlabcli.parser.common.list_nodes")
+    def test_sniffer_broken_pipe(self, list_nodes, sniff, urlopen):
+        """Wireshark closing the pipe is not an error."""
+        self._mock_urlopen(urlopen)
+        list_nodes.return_value = [self._nodes[0]]
+        sniff.side_effect = BrokenPipeError
+        with patch("os.dup2") as dup2, patch("sys.stdout"):
+            status = self._exit_status(iotlabwscli.parser.main_sniffer, [])
+        assert status == 0
+        dup2.assert_called_once()
