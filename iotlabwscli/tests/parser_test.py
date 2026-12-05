@@ -293,13 +293,13 @@ class TestAuthorization(MainMock):
             {"token": "token"}
         ).encode()
         urlopen.return_value = ctx
-        patch("iotlabcli.auth.get_user_credentials", real_credentials).start()
         with tempfile.TemporaryDirectory() as tmpdir:
             rc_file = os.path.join(tmpdir, "iotlabrc")
             if rc_content is not None:
                 with open(rc_file, "w") as rc:
                     rc.write(rc_content)
             with (
+                patch("iotlabcli.auth.get_user_credentials", real_credentials),
                 patch("iotlabcli.auth.RC_FILE", rc_file),
                 patch.dict(os.environ, {"IOTLAB_TOKEN": ""}),
             ):
@@ -338,3 +338,18 @@ class TestAuthorization(MainMock):
             f"username:{self._b64(JWT)}",
         )
         assert header == f"Basic {self._b64('other:secret')}"
+
+    def test_login_option_asks_the_password_once(
+        self, urlopen, list_nodes, start
+    ):
+        """-u alone: the password asked once, sent as a Basic."""
+        start.return_value = 0
+        list_nodes.return_value = ["m3-1.saclay.iot-lab.info"]
+        with patch("getpass.getpass", return_value="asked") as getpass:
+            header = self._authorization(
+                urlopen,
+                ["-u", "other", "-l", "saclay,m3,1"],
+                f"username:{self._b64(JWT)}",
+            )
+        assert header == f"Basic {self._b64('other:asked')}"
+        assert getpass.call_count == 1
