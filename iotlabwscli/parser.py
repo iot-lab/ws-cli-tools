@@ -80,6 +80,15 @@ def _check_nodes_list(nodes_list: list[str]) -> int:
     return ret
 
 
+def _authorization(user: str | None, secret: str | None) -> str:
+    """Authorization header value: Bearer for a personal token, Basic for
+    a password."""
+    if isinstance(secret, rest.Token):
+        return f"Bearer {secret}"
+    credentials = base64.b64encode(f"{user}:{secret}".encode()).decode()
+    return f"Basic {credentials}"
+
+
 def get_session(
     opts: argparse.Namespace,
 ) -> tuple[rest.Api, Session] | None:
@@ -91,11 +100,10 @@ def get_session(
     # Fetch token from API
     host = urlparse(api.url).netloc
     api_url = f"https://{host}/api/experiments/{exp_id}/token"
-    credentials = base64.b64encode(f"{user}:{passwd}".encode()).decode()
     request = urllib.request.Request(
         api_url,
         headers={
-            "Authorization": f"Basic {credentials}",
+            "Authorization": _authorization(user, passwd),
             "Content-Type": "application/json",
         },
     )

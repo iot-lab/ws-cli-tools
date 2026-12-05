@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "iotlabcli>=2.0",
+    "iotlabcli>=3.5.0",
     "websockets>=10.0",
 ]
 

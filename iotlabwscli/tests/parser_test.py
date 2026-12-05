@@ -21,17 +21,22 @@
 
 """Tests for iotlabwscli.parser module."""
 
+import base64
 import json
 import os
 import tempfile
 import urllib.error
 from unittest.mock import MagicMock, Mock, patch
 
+from iotlabcli import auth
+
 import iotlabwscli.parser
 from iotlabwscli.parser import urlparse
 from iotlabwscli.websocket import Connection, Session
 
 from .iotlabwscli_mock import MainMock
+
+real_credentials = auth.get_user_credentials
 
 # pylint: disable=too-many-public-methods
 # pylint: disable=too-few-public-methods
@@ -270,3 +275,66 @@ class TestShellSnifferParser(MainMock):
             status = self._exit_status(iotlabwscli.parser.main_sniffer, [])
         assert status == 0
         dup2.assert_called_once()
+
+
+JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VybmFtZSJ9.c2lnbmF0dXJl"
+
+
+@patch("iotlabwscli.parser.start")
+@patch("iotlabcli.parser.common.list_nodes")
+@patch("urllib.request.urlopen")
+class TestAuthorization(MainMock):
+    """Authorization header of the call fetching the websocket token."""
+
+    def _authorization(self, urlopen, args, rc_content=None):
+        """Authorization header sent with the given rc file content."""
+        ctx = MagicMock()
+        ctx.__enter__.return_value.read.return_value = json.dumps(
+            {"token": "token"}
+        ).encode()
+        urlopen.return_value = ctx
+        patch("iotlabcli.auth.get_user_credentials", real_credentials).start()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            rc_file = os.path.join(tmpdir, "iotlabrc")
+            if rc_content is not None:
+                with open(rc_file, "w") as rc:
+                    rc.write(rc_content)
+            with (
+                patch("iotlabcli.auth.RC_FILE", rc_file),
+                patch.dict(os.environ, {"IOTLAB_TOKEN": ""}),
+            ):
+                iotlabwscli.parser.main(args)
+        return urlopen.call_args[0][0].get_header("Authorization")
+
+    @staticmethod
+    def _b64(text):
+        return base64.b64encode(text.encode()).decode()
+
+    def test_token_in_rc_file(self, urlopen, list_nodes, start):
+        """A personal token of the rc file is sent as a Bearer."""
+        start.return_value = 0
+        list_nodes.return_value = ["m3-1.saclay.iot-lab.info"]
+        header = self._authorization(
+            urlopen, ["-l", "saclay,m3,1"], f"username:{self._b64(JWT)}"
+        )
+        assert header == f"Bearer {JWT}"
+
+    def test_password_in_rc_file(self, urlopen, list_nodes, start):
+        """A password of the rc file is sent as a Basic."""
+        start.return_value = 0
+        list_nodes.return_value = ["m3-1.saclay.iot-lab.info"]
+        header = self._authorization(
+            urlopen, ["-l", "saclay,m3,1"], f"username:{self._b64('pass')}"
+        )
+        assert header == f"Basic {self._b64('username:pass')}"
+
+    def test_options(self, urlopen, list_nodes, start):
+        """The -u and -p options are sent as a Basic."""
+        start.return_value = 0
+        list_nodes.return_value = ["m3-1.saclay.iot-lab.info"]
+        header = self._authorization(
+            urlopen,
+            ["-u", "other", "-p", "secret", "-l", "saclay,m3,1"],
+            f"username:{self._b64(JWT)}",
+        )
+        assert header == f"Basic {self._b64('other:secret')}"
