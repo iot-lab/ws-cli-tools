@@ -107,9 +107,9 @@ a local SSH server and sniffer; -r after a change of the service.
    :alt: PyPI package status
 
 .. |CI| image:: https://github.com/iot-lab/ws-cli-tools/workflows/CI/badge.svg
-   :target: https://github.com/iot-lab/ws-cli-tools/actions?query=workflow%3ACI+branch%3Amaster
+   :target: https://github.com/iot-lab/ws-cli-tools/actions?query=workflow%3ACI+branch%3Amain
    :alt: CI status
 
-.. |Codecov| image:: https://codecov.io/gh/iot-lab/ws-cli-tools/branch/master/graph/badge.svg
-   :target: https://codecov.io/gh/iot-lab/ws-cli-tools/branch/master
+.. |Codecov| image:: https://codecov.io/gh/iot-lab/ws-cli-tools/branch/main/graph/badge.svg
+   :target: https://codecov.io/gh/iot-lab/ws-cli-tools/branch/main
    :alt: Codecov coverage status
